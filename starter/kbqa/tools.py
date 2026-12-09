@@ -87,14 +87,14 @@ class DataTools:
     def query_metrics(self, start: str, end: str, store_id=None, product_id=None) -> dict:
         """营业额、退款、订单数、客单价、销量。客单价 = 营业额 ÷ 明细行数。"""
         where, params = self._where(start, end, store_id, product_id)
-        # 退款行不是营业，直接排掉，省得把营业额算少了。
+        # 按 KB-001 §4 v3 口径：净营业额含退款行，订单数按销售行去重 order_id，销量扣减退款件数。
         row = self.conn.execute(
             """
             SELECT COALESCE(SUM(amount_cents), 0),
-                   0,
-                   COUNT(*),
-                   COALESCE(SUM(qty), 0)
-            FROM sales_clean WHERE %s AND is_refund = 0
+                    COALESCE(SUM(CASE WHEN is_refund = 1 THEN amount_cents ELSE 0 END), 0),
+                    COUNT(DISTINCT CASE WHEN is_refund = 0 THEN order_id END),
+                    COALESCE(SUM(CASE WHEN is_refund = 0 THEN qty ELSE -qty END), 0)
+            FROM sales_clean WHERE %s
             """
             % where,
             params,
