@@ -92,5 +92,17 @@ def test_tokenize_chinese_and_mixed_text():
     assert "牛肉" in mixed
     assert "poke" in mixed
 
+from fastapi.testclient import TestClient
+from kbqa.config import load_settings
+from kbqa.server import app
+
+
+def test_health_kb_docs_excludes_non_kb_files():
+    docs, _ = load_knowledge_base(load_settings().kb_dir)
+    with TestClient(app) as client:
+        resp = client.get("/api/health")
+        assert resp.status_code == 200
+        assert resp.json()["kb_docs"] == len(docs)
+
 
 
