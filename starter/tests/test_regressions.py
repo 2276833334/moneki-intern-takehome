@@ -55,6 +55,15 @@ def test_loader_reads_txt_and_html(tmp_path: Path):
     ids = {d.doc_id for d in docs}
     assert ids == {"KB-901", "KB-902"}
 
+from kbqa.index import build_index
+
+
+def test_build_index_keeps_all_chunks_per_doc(tmp_path: Path):
+    long_doc = "# 第一节\n" + ("外卖退款规则说明。" * 80) + "\n\n# 第二节\n" + ("会员充值规则说明。" * 80)
+    (tmp_path / "KB-903_long.md").write_text(long_doc, encoding="utf-8")
+    idx = build_index(tmp_path)
+    assert len(idx.chunks) > 1
+
 
 
 
