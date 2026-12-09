@@ -81,6 +81,16 @@ def test_content_key_changes_when_kb_changes(tmp_path: Path):
     idx2 = load_index(tmp_path, cache)
     assert "满 100 减 20" in idx2.texts["KB-904"]
 
+from kbqa.tokenizer import tokenize
+
+
+def test_tokenize_chinese_and_mixed_text():
+    tokens = tokenize("外卖订单多久内可以申请退款")
+    assert "外卖" in tokens
+    assert "退款" in tokens
+    mixed = tokenize("牛肉poke")
+    assert "牛肉" in mixed
+    assert "poke" in mixed
 
 
 
