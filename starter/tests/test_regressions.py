@@ -64,6 +64,22 @@ def test_build_index_keeps_all_chunks_per_doc(tmp_path: Path):
     idx = build_index(tmp_path)
     assert len(idx.chunks) > 1
 
+from kbqa.index import content_key, load_index
+
+
+def test_content_key_changes_when_kb_changes(tmp_path: Path):
+    doc = tmp_path / "KB-904_rule.md"
+    doc.write_text("版本一：满 100 减 10", encoding="utf-8")
+    key1 = content_key(tmp_path)
+    cache = tmp_path / "index.json"
+    idx1 = load_index(tmp_path, cache)
+    assert "满 100 减 10" in idx1.texts["KB-904"]
+
+    doc.write_text("版本二：满 100 减 20", encoding="utf-8")
+    key2 = content_key(tmp_path)
+    assert key1 != key2
+    idx2 = load_index(tmp_path, cache)
+    assert "满 100 减 20" in idx2.texts["KB-904"]
 
 
 
