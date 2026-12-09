@@ -3,6 +3,7 @@ import sqlite3
 from pathlib import Path
 from kbqa.cleaning import _SCHEMA
 from kbqa.tools import DataTools
+from kbqa.loader import load_knowledge_base
 
 
 def test_query_metrics_includes_refunds_and_distinct_orders(tmp_path: Path):
@@ -42,5 +43,19 @@ def test_multi_item_same_order_kept():
     kept, report = clean_rows(rows, {"S01"}, {"P01", "P02"})
     assert len(kept) == 2
     assert report.removed["6_duplicate_row"] == 1
+
+
+
+
+
+def test_loader_reads_txt_and_html(tmp_path: Path):
+    (tmp_path / "KB-901_notice.txt").write_text("测试通知正文", encoding="utf-8")
+    (tmp_path / "KB-902_page.html").write_text("<html><body><p>测试网页正文</p></body></html>", encoding="utf-8")
+    docs, _ = load_knowledge_base(tmp_path)
+    ids = {d.doc_id for d in docs}
+    assert ids == {"KB-901", "KB-902"}
+
+
+
 
 
