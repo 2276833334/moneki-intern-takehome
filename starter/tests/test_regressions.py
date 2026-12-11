@@ -124,4 +124,20 @@ def test_doc_id_prefers_filename_over_front_matter(tmp_path: Path):
     ids = {d.doc_id for d in docs}
     assert ids == {"KB-074"}
 
+def test_clean_rows_excludes_zero_amount():
+    rows = [
+        {"order_id": "O1", "date": "2026-06-01", "store_id": "S01", "product_id": "P01", "qty": "1", "amount": "20.00", "payment": "微信"},
+        {"order_id": "R1", "date": "2026-06-01", "store_id": "S01", "product_id": "P01", "qty": "1", "amount": "-10.00", "payment": "微信"},
+        {"order_id": "Z1", "date": "2026-06-01", "store_id": "S01", "product_id": "P01", "qty": "1", "amount": "0.00", "payment": "微信"},
+        {"order_id": "Z2", "date": "2026-06-01", "store_id": "S01", "product_id": "P01", "qty": "1", "amount": "¥0.00", "payment": "微信"},
+        {"order_id": "Z3", "date": "2026-06-01", "store_id": "S01", "product_id": "P01", "qty": "1", "amount": "0", "payment": "微信"},
+        {"order_id": "Z4", "date": "2026-06-01", "store_id": "S01", "product_id": "P01", "qty": "1", "amount": "-0.00", "payment": "微信"},
+    ]
+    kept, report = clean_rows(rows, {"S01"}, {"P01"})
+    assert len(kept) == 2
+    assert report.kept_sales_rows == 1
+    assert report.kept_refund_rows == 1
+    assert {r[0] for r in kept} == {"O1", "R1"}
+    assert report.removed["7_zero_amount"] == 4
+
 
