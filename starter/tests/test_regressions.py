@@ -141,3 +141,38 @@ def test_clean_rows_excludes_zero_amount():
     assert report.removed["7_zero_amount"] == 4
 
 
+def test_retrieve_store_alias_matches_yaml_stores_notice(tmp_path: Path):
+    import shutil
+    from datetime import date
+    from kbqa.retriever import Retriever
+
+    kb_copy = tmp_path / "kb"
+    shutil.copytree(load_settings().kb_dir, kb_copy)
+    kb003 = kb_copy / "handbook" / "KB-003_商品与门店别名词典.md"
+    kb003_text = kb003.read_text(encoding="utf-8")
+    assert "Arigato Sando" in kb003_text
+    kb003.write_text(
+        kb003_text.replace("Arigato Sando | S04 |", "Arigato Sando | S04 | 三明治店、"),
+        encoding="utf-8",
+    )
+    (kb_copy / "notices" / "KB-075_延长营业通知.md").write_text(
+        "---\n"
+        "doc_id: KB-075\n"
+        "title: 周末营业时间延长通知\n"
+        "type: 通知\n"
+        "status: 现行\n"
+        "effective_from: 2026-08-22\n"
+        "stores: [S04]\n"
+        "---\n\n"
+        "# 周末营业时间延长通知\n\n"
+        "自 2026-08-22 起，周五、周六营业至 22:00。\n",
+        encoding="utf-8",
+    )
+    idx = build_index(kb_copy)
+    retriever = Retriever(idx, date(2026, 9, 1))
+    res = retriever.search("三明治店周五开到几点", top_k=5)
+    top_docs = [h.doc_id for h in res.hits]
+    assert "KB-075" in top_docs
+
+
+

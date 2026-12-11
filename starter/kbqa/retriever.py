@@ -18,6 +18,7 @@ SINGLE_CHAR_WEIGHT = 0.3
 YEAR_PENALTY = 0.25
 FUTURE_PENALTY = 0.6
 STORE_HINT_BOOST = 1.15
+STORE_EXPLICIT_BOOST = 2.0
 #: 问某个时间窗里“出了什么事”时，正好在这个窗里生效的文档最可能是答案。
 WINDOW_BOOST = 1.8
 #: 文档级先验：一篇文档整体命中得好，它的其它片段也更可能是答案所在。
@@ -142,7 +143,7 @@ class Retriever:
         if starts and starts > as_of.isoformat():
             factor *= FUTURE_PENALTY
         if store_id and store_id in (meta.get("stores") or []):
-            factor *= STORE_HINT_BOOST
+            factor *= STORE_EXPLICIT_BOOST if meta.get("stores_explicit") else STORE_HINT_BOOST
         if window and starts and window[0] <= starts <= window[1]:
             factor *= WINDOW_BOOST
         if doc_id == self.index.aliases.source_doc:
@@ -170,7 +171,10 @@ class Retriever:
         merged: dict[int, float] = {}
         expansions: list[str] = []
         for canonical in self.index.aliases.mentions(query) + self._store_concepts(query):
-            variants = self.index.aliases.variants(canonical)
+            variants = list(self.index.aliases.variants(canonical))
+            store_code = self.index.aliases.store_code_of.get(canonical)
+            if store_code and store_code not in variants:
+                variants.append(store_code)
             best: dict[int, float] = {}
             for variant in variants:
                 weights = {token: ALIAS_WEIGHT for token in tokenize(variant)}
@@ -200,6 +204,19 @@ class Retriever:
             if canonical:
                 found.append(canonical)
         return found
+
+    def _infer_store_id(self, query: str) -> Optional[str]:
+        """从问句里的门店编号或别名词典识别唯一门店，用于 /api/retrieve 自动过滤与加权。"""
+        import re
+
+        found: set[str] = set()
+        for code in re.findall(r"\bs\d{2}\b", (query or "").lower()):
+            found.add(code.upper())
+        for canonical in self.index.aliases.mentions(query or ""):
+            code = self.index.aliases.store_code_of.get(canonical)
+            if code:
+                found.add(code.upper())
+        return next(iter(found)) if len(found) == 1 else None
 
     def _hit(self, position: int, score: float, filtered: list[dict], padded: bool = False) -> Hit:
         chunk = self.index.chunks[position]
@@ -238,6 +255,8 @@ class Retriever:
         historical: Optional[bool] = None,
     ) -> SearchResult:
         as_of = as_of or self.today
+        if store_id is None:
+            store_id = self._infer_store_id(query)
         if historical is None:
             # `/api/retrieve` 没有规划器，问句里的“旧口径/以前”只能在这里认。
             historical = wants_historical(query)

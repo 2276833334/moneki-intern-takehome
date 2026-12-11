@@ -15,7 +15,7 @@ from .chunker import CHUNKER_VERSION, Chunk, chunk_documents
 from .loader import Document, SUPPORTED_SUFFIXES, load_knowledge_base
 from .tokenizer import TOKENIZER_VERSION, tokenize
 
-INDEX_VERSION = "bm25-3"
+INDEX_VERSION = "bm25-4"
 K1 = 1.5
 B = 0.75
 
@@ -71,12 +71,22 @@ class BM25Index:
         """入库前做一次别名归一：英文邮件里的 Salmon 也带上“三文鱼poke”的词。
 
         两边都归一到数据库的写法，中文问句才有机会命中英文文档。
+        同时把 YAML 头显式声明的门店编号与标准名带入索引，避免正文未写门店名时召回不到。
         """
         tokens = tokenize(chunk.text)
         lowered = chunk.text.lower()
         for canonical in self.aliases.strict_mentions(chunk.text):
             if canonical.lower() not in lowered:
                 tokens.extend(tokenize(canonical))
+        meta = self.docs_meta.get(chunk.doc_id) or {}
+        if meta.get("stores_explicit"):
+            for code in meta.get("stores") or []:
+                code_text = str(code).strip()
+                if code_text and code_text.lower() not in lowered:
+                    tokens.extend(tokenize(code_text))
+                canonical = self.aliases.by_store_code(code_text)
+                if canonical and canonical.lower() not in lowered:
+                    tokens.extend(tokenize(canonical))
         return tokens
 
     def _build(self) -> None:
