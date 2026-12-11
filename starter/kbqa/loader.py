@@ -237,9 +237,15 @@ def load_document(path: Path) -> Optional[Document]:
         meta = {"title": html_title.split("-")[0].strip() or html_title}
 
     match = _DOC_ID.match(path.name)
-    doc_id = str(meta.get("doc_id") or (match.group(1) if match else "")).strip()
-    if not doc_id:
+    if not match:
         return None
+    doc_id = match.group(1)
+    meta_doc_id = str(meta.get("doc_id") or "").strip()
+    if meta_doc_id and meta_doc_id != doc_id:
+        warnings.append(
+            "%s：YAML 头 doc_id(%s) 与文件名编号(%s)不一致，以文件名为准"
+            % (path.name, meta_doc_id, doc_id)
+        )
 
     declared = meta.get("stores")
     stores = declared or _sorted_unique(_STORE_CODE.findall(text))

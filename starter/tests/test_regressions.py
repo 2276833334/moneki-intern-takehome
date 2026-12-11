@@ -104,5 +104,24 @@ def test_health_kb_docs_excludes_non_kb_files():
         assert resp.status_code == 200
         assert resp.json()["kb_docs"] == len(docs)
 
+def test_doc_id_prefers_filename_over_front_matter(tmp_path: Path):
+    (tmp_path / "KB-074_conflict.md").write_text(
+        "---\n"
+        "doc_id: KB-047\n"
+        "title: 冲突测试文档\n"
+        "---\n"
+        "正文内容\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "notes.md").write_text(
+        "---\n"
+        "doc_id: KB-099\n"
+        "---\n"
+        "非 KB 编号文件不应被加载\n",
+        encoding="utf-8",
+    )
+    docs, _ = load_knowledge_base(tmp_path)
+    ids = {d.doc_id for d in docs}
+    assert ids == {"KB-074"}
 
 
