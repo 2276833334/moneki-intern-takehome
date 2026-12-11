@@ -10,6 +10,7 @@ from typing import Optional
 from .entities import wants_historical
 from .index import BM25Index, load_index
 from .sanitize import sanitize
+from .timeparse import parse_time
 from .tokenizer import content_tokens, tokenize
 
 ALIAS_WEIGHT = 0.6
@@ -254,12 +255,26 @@ class Retriever:
         numeric: bool = False,
         historical: Optional[bool] = None,
     ) -> SearchResult:
-        as_of = as_of or self.today
+        spec = (
+            parse_time(query or "", self.today)
+            if (as_of is None or year is None or window is None)
+            else None
+        )
+        if as_of is None:
+            if spec and spec.windows and not spec.relative_now and spec.as_of is not None:
+                as_of = spec.as_of
+            else:
+                as_of = self.today
+        if year is None and spec and spec.year is not None:
+            year = spec.year
+        if window is None and spec and spec.window is not None:
+            window = spec.window
         if store_id is None:
             store_id = self._infer_store_id(query)
         if historical is None:
-            # `/api/retrieve` 没有规划器，问句里的“旧口径/以前”只能在这里认。
-            historical = wants_historical(query)
+            # `/api/retrieve` 没有规划器，问句里的“旧口径/以前”只能在这里认；
+            # 若问句已给出具体过去时点（as_of < today），则按该时点精确选版本，不放行未来版本。
+            historical = wants_historical(query) and as_of >= self.today
         allowed: set[int] = set()
         filtered: list[dict] = []
         excluded: set[str] = set()

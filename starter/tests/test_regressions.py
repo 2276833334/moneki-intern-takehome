@@ -175,4 +175,56 @@ def test_retrieve_store_alias_matches_yaml_stores_notice(tmp_path: Path):
     assert "KB-075" in top_docs
 
 
+def test_retrieve_historical_as_of_returns_version_valid_at_time(tmp_path: Path):
+    import shutil
+    from datetime import date
+    from kbqa.retriever import Retriever
+
+    kb_copy = tmp_path / "kb"
+    shutil.copytree(load_settings().kb_dir, kb_copy)
+
+    # 场景 1 & 2：使用原知识库版本链（KB-012->KB-013 于 2026-06-15 切换，KB-010->KB-011 于 2026-07-01 切换）
+    idx1 = build_index(kb_copy)
+    retriever1 = Retriever(idx1, date(2026, 9, 1))
+
+    res_may = retriever1.search("2026年5月的时候外卖订单的退款期限是多久", top_k=5)
+    may_docs = [h.doc_id for h in res_may.hits]
+    assert "KB-012" in may_docs
+    assert "KB-013" not in may_docs
+
+    res_jun = retriever1.search("2026年6月的时候充500送多少", top_k=5)
+    jun_docs = [h.doc_id for h in res_jun.hits]
+    assert "KB-010" in jun_docs
+    assert "KB-011" not in jun_docs
+
+    # 场景 3：KB-013 被新版本 KB-076（2026-08-15 生效）取代废止，问今年 7 月仍应返回 KB-013
+    kb013 = kb_copy / "policies" / "KB-013_退款政策_v2.md"
+    kb013_text = kb013.read_text(encoding="utf-8")
+    kb013.write_text(
+        kb013_text.replace("status: 现行", "status: 已废止\nsuperseded_by: KB-076"),
+        encoding="utf-8",
+    )
+    (kb_copy / "policies" / "KB-076_退款政策_v3.md").write_text(
+        "---\n"
+        "doc_id: KB-076\n"
+        "title: 退款政策 v3\n"
+        "type: 政策\n"
+        "status: 现行\n"
+        "effective_from: 2026-08-15\n"
+        "---\n\n"
+        "# 退款政策 v3\n\n"
+        "自 2026-08-15 起，外卖订单在订单送达后 48 小时内可以申请退款。\n",
+        encoding="utf-8",
+    )
+    idx2 = build_index(kb_copy)
+    retriever2 = Retriever(idx2, date(2026, 9, 1))
+
+    res_jul = retriever2.search("今年7月的时候外卖订单的退款期限是多久", top_k=5)
+    jul_docs = [h.doc_id for h in res_jul.hits]
+    assert "KB-013" in jul_docs
+    assert "KB-012" not in jul_docs
+    assert "KB-076" not in jul_docs
+
+
+
 
